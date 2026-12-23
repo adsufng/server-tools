@@ -217,6 +217,7 @@ class AuditlogRule(models.Model):
             new_method = self._make_unlink()
         if new_method:
             new_method.origin = getattr(model_class, method_name)
+            new_method.origin_is_local = method_name in vars(model_class)
             setattr(model_class, method_name, new_method)
             setattr(type(model), check_attr, True)
             result = True
@@ -256,15 +257,18 @@ class AuditlogRule(models.Model):
         """Restore original ORM methods of models defined in rules."""
         updated = False
         for rule in self:
-            model_model = self.env[rule.model_id.model or rule.model_model]
+            model_class = self.env.registry[rule.model_id.model or rule.model_model]
             for method in ["create", "read", "write", "unlink"]:
-                if getattr(rule, "log_%s" % method) and hasattr(
-                    getattr(model_model, method), "origin"
+                patched = vars(model_class).get(method)
+                if getattr(rule, f"log_{method}") and hasattr(
+                    patched, "origin_is_local"
                 ):
-                    setattr(
-                        type(model_model), method, getattr(model_model, method).origin
-                    )
-                    delattr(type(model_model), "auditlog_ruled_%s" % method)
+                    if patched.origin_is_local:
+                        setattr(model_class, method, patched.origin)
+                    else:
+                        # A local copy would shadow overrides from later modules.
+                        delattr(model_class, method)
+                    delattr(model_class, f"auditlog_ruled_{method}")
                     updated = True
         if updated:
             self._update_registry()

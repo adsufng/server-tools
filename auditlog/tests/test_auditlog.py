@@ -318,6 +318,21 @@ class TestAuditlogFast(AuditLogRuleCommon, AuditlogCommon):
         )
 
 
+class TestRuleUnsubscribe(AuditLogRuleCommon):
+    def test_restore_registry_methods(self):
+        partner = self.env.registry["res.partner"]
+        # Simulate another addon patching write but leaving create inherited.
+        write = partner.write
+        self.patch(partner, "write", write)
+        rule = self.create_rule(
+            {"name": "Partners", "model_id": self.env.ref("base.model_res_partner").id}
+        )
+        rule.subscribe()
+        rule.unsubscribe()
+        self.assertNotIn("create", vars(partner))
+        self.assertIs(vars(partner).get("write"), write)
+
+
 class TestFieldRemoval(AuditLogRuleCommon):
     @classmethod
     def setUpClass(cls):
